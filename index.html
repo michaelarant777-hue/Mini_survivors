@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Mini Survivors</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111111">
+<style>
+html,body{margin:0;padding:0;background:#111;color:#fff;font-family:sans-serif;overflow:hidden}
+#ui{position:fixed;top:10px;left:10px;font-size:14px}
+canvas{display:block}
+</style>
+</head>
+<body>
+<div id="ui">HP: <span id="hp">100</span> | Time: <span id="time">0</span>s</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const hpEl = document.getElementById('hp');
+const timeEl = document.getElementById('time');
+
+function resize(){
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+}
+addEventListener('resize', resize);
+resize();
+
+let player = {x:0,y:0,r:12,hp:100};
+let enemies = [];
+let bullets = [];
+let lastSpawn = 0;
+let lastShot = 0;
+let start = performance.now();
+
+canvas.addEventListener('touchmove', e=>{
+  const t = e.touches[0];
+  player.x = t.clientX - canvas.width/2;
+  player.y = t.clientY - canvas.height/2;
+});
+
+function spawnEnemy(){
+  const a = Math.random()*Math.PI*2;
+  enemies.push({
+    x: Math.cos(a)*400,
+    y: Math.sin(a)*400,
+    r:10,
+    hp:20
+  });
+}
+
+function shoot(){
+  let nearest = null, dmin=1e9;
+  for(const e of enemies){
+    const d = Math.hypot(e.x-player.x,e.y-player.y);
+    if(d<dmin){dmin=d;nearest=e;}
+  }
+  if(nearest){
+    const a = Math.atan2(nearest.y-player.y, nearest.x-player.x);
+    bullets.push({x:player.x,y:player.y,vx:Math.cos(a)*6,vy:Math.sin(a)*6});
+  }
+}
+
+function loop(t){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.save();
+  ctx.translate(canvas.width/2, canvas.height/2);
+
+  if(t-lastSpawn>800){spawnEnemy();lastSpawn=t;}
+  if(t-lastShot>500){shoot();lastShot=t;}
+
+  for(const e of enemies){
+    const a = Math.atan2(player.y-e.y, player.x-e.x);
+    e.x += Math.cos(a)*1.2;
+    e.y += Math.sin(a)*1.2;
+    if(Math.hypot(e.x-player.x,e.y-player.y)<e.r+player.r){
+      player.hp-=0.1;
+    }
+    ctx.fillStyle="red";
+    ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.fill();
+  }
+
+  for(const b of bullets){
+    b.x+=b.vx;b.y+=b.vy;
+    ctx.fillStyle="yellow";
+    ctx.fillRect(b.x-2,b.y-2,4,4);
+    for(const e of enemies){
+      if(Math.hypot(b.x-e.x,b.y-e.y)<e.r){
+        e.hp-=10;b.dead=true;
+      }
+    }
+  }
+
+  enemies = enemies.filter(e=>e.hp>0);
+  bullets = bullets.filter(b=>!b.dead);
+
+  ctx.fillStyle="cyan";
+  ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();
+
+  ctx.restore();
+
+  hpEl.textContent = Math.max(0,player.hp|0);
+  timeEl.textContent = ((t-start)/1000)|0;
+
+  if(player.hp>0) requestAnimationFrame(loop);
+  else alert("Game Over");
+}
+requestAnimationFrame(loop);
+
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js');
+}
+</script>
+</body>
+</html>
